@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NOVX2</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="panels.css" />
+</head>
+<body>
+  <!-- Background: colours follow the selected game -->
+  <div class="bg" aria-hidden="true">
+    <div class="bg-layer bg-a"></div>
+    <div class="bg-layer bg-b"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="vignette"></div>
+  </div>
+
+  <!-- Boot screen -->
+  <div class="boot" id="boot" aria-hidden="true">
+    <div class="boot-logo">
+      <span class="boot-mark"></span>
+      <span class="boot-word">NOV<b>X2</b></span>
+    </div>
+  </div>
+
+  <main class="home" id="home">
+    <header class="topbar">
+      <nav class="tabs" aria-label="Sections">
+        <button class="tab is-active" id="tabGames" type="button">Games</button>
+        <button class="tab" id="tabSettings" type="button">Settings</button>
+      </nav>
+      <div class="status">
+        <span class="pad-status" id="padStatus" title="Controller">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 6h10a5 5 0 0 1 4.9 6l-.9 4.4a2.5 2.5 0 0 1-4.3 1.2L14.3 15H9.7l-2.4 2.6A2.5 2.5 0 0 1 3 16.4L2.1 12A5 5 0 0 1 7 6Zm1 3v1.5H6.5v1.5H8v1.5h1.5V12H11v-1.5H9.5V9H8Zm8.25 0.75a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm-2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"/></svg>
+          <span id="padLabel">No controller</span>
+        </span>
+        <button class="icon-btn" id="muteBtn" type="button" aria-label="Mute sounds">🔊</button>
+        <span class="clock" id="clock">--:--</span>
+      </div>
+    </header>
+
+    <section class="rail-wrap" aria-label="Game library">
+      <ul class="rail" id="rail" role="listbox" aria-label="Games"></ul>
+    </section>
+
+    <section class="hero" id="hero" aria-live="polite">
+      <p class="hero-meta" id="heroMeta"></p>
+      <h1 class="hero-title" id="heroTitle"></h1>
+      <div class="hero-actions">
+        <button class="btn-play" id="playBtn" type="button">Play</button>
+        <button class="btn-round" id="moreBtn" type="button" aria-label="More options">•••</button>
+      </div>
+      <p class="hero-stats" id="heroStats"></p>
+    </section>
+
+    <section class="empty" id="empty" hidden>
+      <h1 class="hero-title">No games yet</h1>
+      <p class="hero-stats">Open Settings and choose your games folder.</p>
+    </section>
+
+    <footer class="hints" aria-hidden="true">
+      <span class="demo-badge" id="demoBadge" hidden>Demo mode · start NOVX2 with server/run.py to see your games</span>
+      <span><kbd>←</kbd><kbd>→</kbd> Move</span>
+      <span><kbd>Enter</kbd> Play</span>
+      <span><kbd>M</kbd> Options</span>
+      <span><kbd>S</kbd> Settings</span>
+    </footer>
+  </main>
+
+  <!-- Launch overlay -->
+  <div class="launch" id="launch" aria-hidden="true">
+    <div class="launch-card" id="launchCard"></div>
+    <p class="launch-text" id="launchText">Starting…</p>
+    <p class="launch-sub" id="launchSub"></p>
+  </div>
+
+  <!-- Options / settings side panel -->
+  <aside class="panel" id="panel" aria-hidden="true" aria-label="Options">
+    <header class="panel-head">
+      <h2 class="panel-title"></h2>
+      <p class="panel-sub"></p>
+    </header>
+    <ul class="panel-list" role="listbox"></ul>
+    <footer class="panel-foot"><kbd>↑</kbd><kbd>↓</kbd> Move · <kbd>←</kbd><kbd>→</kbd> Change · <kbd>Enter</kbd> Select · <kbd>Esc</kbd> Close</footer>
+  </aside>
+
+  <!-- First-run setup -->
+  <div class="wizard" id="wizard" aria-hidden="true">
+    <div class="wizard-body"></div>
+    <div class="wizard-dots"></div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

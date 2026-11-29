@@ -1,0 +1,79 @@
+name: Build NOVX2
+
+# Builds the Mac app and the Windows app.
+# - Every push / pull request: run tests and build both (download from the run's "Artifacts").
+# - Pushing a tag like v0.1.0: also publishes both downloads on the Releases page.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Mac (Apple Silicon)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: python -m pip install pywebview pyinstaller pytest
+      - name: Run tests
+        run: cd server && python -m pytest -q
+      - name: Build NOVX2.app
+        run: packaging/build_mac.sh python
+      - name: Zip the app
+        run: ditto -c -k --keepParent dist/NOVX2.app dist/NOVX2-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NOVX2-mac
+          path: dist/NOVX2-mac.zip
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: python -m pip install pywebview pyinstaller pillow
+      - name: Build NOVX2.exe
+        shell: pwsh
+        run: packaging\build_windows.ps1 -Python python
+      - name: Zip the app
+        shell: pwsh
+        run: Compress-Archive -Path dist\NOVX2 -DestinationPath dist\NOVX2-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NOVX2-windows
+          path: dist/NOVX2-windows.zip
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloads
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            downloads/NOVX2-mac.zip
+            downloads/NOVX2-windows.zip
+          body: |
+            **Mac:** unzip, move NOVX2.app to Applications. First time: right-click → Open (the app is not notarized).
+            **Windows:** unzip and run NOVX2\NOVX2.exe.
+            You also need ARMSX2 (Mac) or PCSX2 (Windows), plus a BIOS dumped from your own console.
