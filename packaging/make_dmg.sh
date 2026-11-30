@@ -25,4 +25,5 @@ EOF
 
 hdiutil create -volname "NOVX2 $VERSION" -srcfolder "$STAGE" -ov -format UDZO -fs HFS+ "$DMG" >/dev/null
 hdiutil verify "$DMG" >/dev/null
+rm -rf "$STAGE"  # don't leave an extra NOVX2.app copy lying around
 echo "Built $DMG"

@@ -10,7 +10,9 @@ PY="${1:-python3}"
 VERSION="$("$PY" -c "import sys; sys.path.insert(0, '$ROOT/server'); import novx2; print(novx2.__version__)")"
 
 cd "$ROOT"
-rm -rf build/pyinstaller dist/NOVX2.app
+rm -rf build/pyinstaller dist/NOVX2.app dist/NOVX2
+# Keep build copies out of Spotlight/Launchpad so only the installed NOVX2 shows up.
+mkdir -p build dist && touch build/.metadata_never_index dist/.metadata_never_index
 
 "$PY" -m PyInstaller \
   --noconfirm --clean --windowed \
@@ -34,5 +36,6 @@ PLIST="$ROOT/dist/NOVX2.app/Contents/Info.plist"
 # Re-sign after editing Info.plist (ad-hoc signature, fine for running on your own Mac).
 codesign --force --deep --sign - "$ROOT/dist/NOVX2.app"
 codesign --verify --deep --strict "$ROOT/dist/NOVX2.app"
+rm -rf "$ROOT/dist/NOVX2"  # PyInstaller's helper folder; everything is inside NOVX2.app
 
 echo "Built $ROOT/dist/NOVX2.app (version $VERSION)"
