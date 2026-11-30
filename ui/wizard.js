@@ -40,25 +40,77 @@ export function createWizard(root, { getState, refresh, toast, sound }) {
     return b;
   }
 
+  // ---------- one-click emulator install ----------
+  let install = { state: "idle", percent: 0, message: "" };
+  let installTimer = 0;
+  const BUSY = ["checking", "downloading", "installing"];
+  const INSTALL_POLL_MS = 900;
+
+  async function pollInstall() {
+    try {
+      install = await api.installStatus();
+    } catch (err) {
+      install = { state: "error", message: err.message };
+    }
+    if (BUSY.includes(install.state)) {
+      installTimer = window.setTimeout(pollInstall, INSTALL_POLL_MS);
+    } else {
+      await refresh();
+      if (install.state === "done") sound.select();
+    }
+    if (isOpen) render();
+  }
+
+  async function startInstall() {
+    try {
+      install = await api.installEmulator();
+      render();
+      window.clearTimeout(installTimer);
+      installTimer = window.setTimeout(pollInstall, INSTALL_POLL_MS);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  function emulatorName(state) {
+    return state.platform === "windows" ? "PCSX2" : "ARMSX2";
+  }
+
+  function installLine() {
+    if (BUSY.includes(install.state)) {
+      const pct = install.state === "downloading" ? ` ${install.percent}%` : "";
+      return [false, `${install.message}${pct}`];
+    }
+    if (install.state === "error") return [false, install.message];
+    return null;
+  }
+
   function stepBios(state) {
     const emu = state.emulator;
     const bios = state.bios;
+    const name = emulatorName(state);
+    const busy = BUSY.includes(install.state);
+    const emuLine = emu.found
+      ? [true, `Emulator found: ${emu.kind === "armsx2" ? "ARMSX2" : "PCSX2"}`]
+      : installLine() ?? [false, `No emulator yet. Press “Install ${name} for me” and NOVX2 does the rest.`];
+    const actions = emu.found
+      ? [button("Change emulator", () => pickAndSave("emulator", "emulatorPath"))]
+      : [
+          button("I already have it", () => pickAndSave("emulator", "emulatorPath")),
+          button(busy ? "Installing…" : `Install ${name} for me`, () => !busy && startInstall(), true),
+        ];
+    actions.push(button(bios.length ? "Change BIOS folder" : "Choose BIOS folder", () => pickAndSave("bios", "biosDir")));
+    actions.push(button("Next", () => go(1), emu.found));
     return {
       title: "Let’s get you playing",
-      text: "First, NOVX2 needs your emulator and the BIOS from your own PS2.",
+      text: "NOVX2 needs a PS2 emulator and the BIOS from your own console. If your emulator already has its BIOS set up, you can skip the BIOS.",
       checks: [
-        emu.found
-          ? [true, `Emulator found: ${emu.kind === "armsx2" ? "ARMSX2" : "PCSX2"}`]
-          : [false, "No emulator found yet. Install ARMSX2 (Mac) or PCSX2 (Windows), then choose it."],
+        emuLine,
         bios.length
           ? [true, `BIOS found: ${bios[0]}${bios.length > 1 ? ` (+${bios.length - 1})` : ""}`]
-          : [false, "No BIOS yet. Choose the folder with the BIOS dumped from your own console."],
+          : [false, "BIOS: choose the folder with the BIOS dumped from your own console."],
       ],
-      actions: [
-        button(emu.found ? "Change emulator" : "Choose emulator", () => pickAndSave("emulator", "emulatorPath")),
-        button(bios.length ? "Change BIOS folder" : "Choose BIOS folder", () => pickAndSave("bios", "biosDir")),
-        button("Next", () => go(1), true),
-      ],
+      actions,
     };
   }
 
@@ -98,6 +150,11 @@ export function createWizard(root, { getState, refresh, toast, sound }) {
     body.replaceChildren(card);
 
     buttons = view.actions;
+    if (focus === Number.MAX_SAFE_INTEGER) {
+      // Fresh step: highlight the main (white) button.
+      const primary = buttons.findIndex((b) => b.classList.contains("is-primary"));
+      focus = primary >= 0 ? primary : buttons.length - 1;
+    }
     focus = Math.min(focus, buttons.length - 1);
     if (focus < 0) focus = buttons.length - 1;
     buttons.forEach((b, i) => b.classList.toggle("is-focus", i === focus));

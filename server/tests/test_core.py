@@ -89,6 +89,12 @@ def test_game_config_uses_preset_and_mods():
     assert cfg["EmuCore"]["EnableWideScreenPatches"] is True
 
 
+def test_hdr_style_look_wins_over_colour_boost():
+    gs = presets.game_config({"hdrLook": True, "colourBoost": True}, "sharp")["EmuCore/GS"]
+    assert gs["ShadeBoost"] is True
+    assert gs["ShadeBoost_Contrast"] == 64 and gs["ShadeBoost_Gamma"] == 46
+
+
 def test_game_config_falls_back_to_default_preset():
     cfg = presets.game_config({}, "original")
     assert cfg["EmuCore/GS"]["upscale_multiplier"] == 1.0
@@ -117,6 +123,29 @@ def test_global_updates_cloud_online_and_achievements():
     assert upd["Folders"] == {"Bios": "/b", "MemoryCards": "/c/memcards", "Savestates": "/c/sstates"}
     assert upd["DEV9/Eth"]["EthEnable"] is True and upd["DEV9/Eth"]["DNS1"] == presets.PS_REWIRED_DNS
     assert presets.global_updates({})["DEV9/Eth"] == {"EthEnable": False}
+
+
+def test_global_updates_only_touch_changed_settings():
+    # Regression: saving one setting used to rewrite achievements, online play and vibration too.
+    settings = {"achievements": True, "onlinePlay": True, "vibration": "strong", "biosDir": "/b"}
+    assert presets.global_updates(settings, {"vibration"}) == {
+        "Pad1": {"LargeMotorScale": 1.5, "SmallMotorScale": 1.25},
+        "Pad2": {"LargeMotorScale": 1.5, "SmallMotorScale": 1.25},
+    }
+    assert presets.global_updates(settings, {"emulatorPath", "gamesDir"}) == {}
+    assert presets.global_updates({"cloudSaves": False}, {"cloudSaves"})["Folders"] == {"MemoryCards": "memcards", "Savestates": "sstates"}
+
+
+def test_vibration_levels_write_both_motors_within_pcsx2_limits():
+    strong = presets.global_updates({"vibration": "strong"})
+    assert strong["Pad1"] == {"LargeMotorScale": 1.5, "SmallMotorScale": 1.25}
+    assert strong["Pad2"] == strong["Pad1"]
+    assert presets.global_updates({})["Pad1"] == {"LargeMotorScale": 1.0, "SmallMotorScale": 1.0}
+    assert presets.global_updates({"vibration": "off"})["Pad1"]["LargeMotorScale"] == 0.0
+    for level in presets.VIBRATION_LEVELS.values():
+        assert 0.0 <= level["small"] <= level["large"] <= 2.0  # PCSX2 range; big motor never weaker
+    assert clean_settings({"vibration": "strong", "menuVibration": False}) == {"vibration": "strong", "menuVibration": False}
+    assert clean_settings({"vibration": "ultra"}) == {}
 
 
 # ---------- store ----------

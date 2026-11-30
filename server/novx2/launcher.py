@@ -8,7 +8,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 
 from . import ini, paths, presets
 
@@ -36,11 +36,15 @@ def build_command(executable: Path, game_path: str, cfg_path: Path, *, fullscree
     return cmd
 
 
-def apply_global_settings(settings: Mapping[str, Any]) -> str:
-    """Write achievements/BIOS/cloud/online settings into the emulator's PCSX2.ini.
+def apply_global_settings(settings: Mapping[str, Any], changed: Optional[Iterable[str]] = None) -> str:
+    """Write achievements/BIOS/cloud/online/vibration settings into the emulator's PCSX2.ini.
 
-    Returns a short status the screen can show.
+    Only settings listed in `changed` are written (None = all), so choices made inside
+    the emulator are left alone. Returns a short status the screen can show.
     """
+    updates = presets.global_updates(settings, changed)
+    if not updates:
+        return "unchanged"
     app = settings.get("emulatorPath")
     if not app:
         return "no-emulator"
@@ -48,10 +52,10 @@ def apply_global_settings(settings: Mapping[str, Any]) -> str:
     if not ini_path.exists():
         return "open-emulator-once"
     cloud = settings.get("cloudDir")
-    if settings.get("cloudSaves") and cloud:
+    if "Folders" in updates and settings.get("cloudSaves") and cloud:
         for sub in ("memcards", "sstates"):
             Path(cloud, sub).mkdir(parents=True, exist_ok=True)
-    ini.update_file(ini_path, presets.global_updates(settings))
+    ini.update_file(ini_path, updates)
     return "ok"
 
 

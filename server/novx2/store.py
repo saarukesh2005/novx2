@@ -29,9 +29,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "coversEnabled": True,
     "coverUrl": COVER_URL_DEFAULT,
     "fullscreen": True,
+    "vibration": presets.DEFAULT_VIBRATION,
+    "menuVibration": True,
 }
 
-BOOL_KEYS = {"setupDone", "achievements", "cloudSaves", "onlinePlay", "coversEnabled", "fullscreen"}
+BOOL_KEYS = {"setupDone", "achievements", "cloudSaves", "onlinePlay", "coversEnabled", "fullscreen", "menuVibration"}
 PATH_KEYS = {"emulatorPath", "biosDir", "gamesDir", "cloudDir"}
 MAX_TEXT = 1024
 
@@ -44,6 +46,8 @@ def clean_settings(raw: Mapping[str, Any]) -> dict[str, Any]:
         elif key in PATH_KEYS and isinstance(value, str) and len(value) <= MAX_TEXT:
             out[key] = value.strip()
         elif key == "defaultPreset" and value in presets.PRESETS:
+            out[key] = value
+        elif key == "vibration" and value in presets.VIBRATION_LEVELS:
             out[key] = value
         elif key == "onlineDns" and isinstance(value, str) and _looks_like_ipv4(value):
             out[key] = value.strip()

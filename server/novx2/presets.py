@@ -10,7 +10,7 @@ Setting names were checked against PCSX2's source (pcsx2/Pcsx2Config.cpp):
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping, Optional
 
 PRESETS: dict[str, dict[str, Any]] = {
     "original": {"label": "Original", "upscale": 1},
@@ -30,6 +30,7 @@ MODS: dict[str, tuple[str, str, Any]] = {
     "smoothEdges": ("Smooth edges", "Softens jaggy lines (FXAA).", False),
     "crt": ("Retro TV look", "Old CRT TV style picture.", False),
     "colourBoost": ("Colour boost", "Brighter, richer colours.", False),
+    "hdrLook": ("HDR-style colours", "Punchier highlights, deeper shadows, richer colour. (Real HDR output isn't supported by the emulator.)", False),
     "texturePacks": ("HD texture packs", "Uses texture packs you put in the textures folder.", False),
     "cheats": ("Cheats", "Uses cheat files (.pnach) you put in the cheats folder.", False),
     "fastBoot": ("Fast boot", "Skips the console start-up screen.", True),
@@ -64,7 +65,8 @@ def game_config(options: Mapping[str, Any], default_preset: str) -> dict[str, di
     merged = {**default_options(), **options}
     preset_key = merged.get("preset") or default_preset
     preset = PRESETS.get(preset_key, PRESETS[DEFAULT_PRESET])
-    colour = bool(merged["colourBoost"])
+    hdr_look = bool(merged["hdrLook"])
+    colour = bool(merged["colourBoost"]) or hdr_look
 
     gs: dict[str, Any] = {
         "upscale_multiplier": float(preset["upscale"]),
@@ -74,7 +76,9 @@ def game_config(options: Mapping[str, Any], default_preset: str) -> dict[str, di
         "ShadeBoost": colour,
         "LoadTextureReplacements": bool(merged["texturePacks"]),
     }
-    if colour:
+    if hdr_look:  # wins over plain colour boost
+        gs.update({"ShadeBoost_Brightness": 52, "ShadeBoost_Contrast": 64, "ShadeBoost_Saturation": 72, "ShadeBoost_Gamma": 46})
+    elif colour:
         gs.update({"ShadeBoost_Brightness": 50, "ShadeBoost_Contrast": 55, "ShadeBoost_Saturation": 65})
 
     return {
@@ -91,30 +95,64 @@ def game_config(options: Mapping[str, Any], default_preset: str) -> dict[str, di
 
 PS_REWIRED_DNS = "67.222.156.250"  # fan-run online servers (not affiliated with Sony)
 
+# Controller vibration. PCSX2 allows 0.0-2.0 for each motor ([Pad1] LargeMotorScale / SmallMotorScale).
+# The large motor gives the deep "thump"; the small motor the fast buzz. Stronger levels boost the
+# large motor more than the small one so rumble feels punchy rather than buzzy.
+VIBRATION_LEVELS: dict[str, dict[str, Any]] = {
+    "off": {"label": "Off", "large": 0.0, "small": 0.0},
+    "soft": {"label": "Soft", "large": 0.7, "small": 0.6},
+    "normal": {"label": "Normal", "large": 1.0, "small": 1.0},
+    "strong": {"label": "Strong", "large": 1.5, "small": 1.25},
+    "max": {"label": "Max", "large": 2.0, "small": 1.6},
+}
+DEFAULT_VIBRATION = "normal"
+VIBRATION_PADS = ("Pad1", "Pad2")
 
-def global_updates(settings: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Changes to the emulator's main PCSX2.ini (things that are not per-game)."""
-    updates: dict[str, dict[str, Any]] = {
-        "Achievements": {"Enabled": bool(settings.get("achievements"))},
-    }
+
+# Which NOVX2 settings touch the emulator's main PCSX2.ini.
+GLOBAL_SETTING_KEYS = frozenset({"achievements", "biosDir", "cloudSaves", "cloudDir", "onlinePlay", "onlineDns", "vibration"})
+
+
+def global_updates(settings: Mapping[str, Any], changed: Optional[Iterable[str]] = None) -> dict[str, dict[str, Any]]:
+    """Changes to the emulator's main PCSX2.ini (things that are not per-game).
+
+    Only the parts belonging to `changed` setting keys are returned, so NOVX2 never
+    overwrites choices the person made inside the emulator itself. `changed=None`
+    means "everything" (used by tests and a full re-apply).
+    """
+    want = set(GLOBAL_SETTING_KEYS if changed is None else changed) & GLOBAL_SETTING_KEYS
+    updates: dict[str, dict[str, Any]] = {}
+
+    if "achievements" in want:
+        updates["Achievements"] = {"Enabled": bool(settings.get("achievements"))}
+
     folders: dict[str, Any] = {}
-    if settings.get("biosDir"):
+    if "biosDir" in want and settings.get("biosDir"):
         folders["Bios"] = settings["biosDir"]
-    cloud = settings.get("cloudDir")
-    if settings.get("cloudSaves") and cloud:
-        folders["MemoryCards"] = f"{cloud}/memcards"
-        folders["Savestates"] = f"{cloud}/sstates"
+    if want & {"cloudSaves", "cloudDir"}:
+        cloud = settings.get("cloudDir")
+        if settings.get("cloudSaves") and cloud:
+            folders.update({"MemoryCards": f"{cloud}/memcards", "Savestates": f"{cloud}/sstates"})
+        elif "cloudSaves" in want:
+            folders.update({"MemoryCards": "memcards", "Savestates": "sstates"})  # PCSX2 defaults
     if folders:
         updates["Folders"] = folders
-    if settings.get("onlinePlay"):
-        updates["DEV9/Eth"] = {
-            "EthEnable": True,
-            "EthApi": "Sockets",
-            "ModeDNS1": "Manual",
-            "DNS1": settings.get("onlineDns") or PS_REWIRED_DNS,
-        }
-    else:
-        updates["DEV9/Eth"] = {"EthEnable": False}
+
+    if want & {"onlinePlay", "onlineDns"}:
+        if settings.get("onlinePlay"):
+            updates["DEV9/Eth"] = {
+                "EthEnable": True,
+                "EthApi": "Sockets",
+                "ModeDNS1": "Manual",
+                "DNS1": settings.get("onlineDns") or PS_REWIRED_DNS,
+            }
+        elif "onlinePlay" in want:
+            updates["DEV9/Eth"] = {"EthEnable": False}
+
+    if "vibration" in want:
+        level = VIBRATION_LEVELS.get(settings.get("vibration") or DEFAULT_VIBRATION, VIBRATION_LEVELS[DEFAULT_VIBRATION])
+        for pad in VIBRATION_PADS:
+            updates[pad] = {"LargeMotorScale": float(level["large"]), "SmallMotorScale": float(level["small"])}
     return updates
 
 
@@ -122,6 +160,8 @@ def describe() -> dict[str, Any]:
     """What the screen needs to draw the options panel."""
     return {
         "presets": [{"key": k, "label": v["label"]} for k, v in PRESETS.items()],
+        "vibration": [{"key": k, "label": v["label"], "large": v["large"], "small": v["small"]}
+                      for k, v in VIBRATION_LEVELS.items()],
         "mods": [
             {"key": k, "label": label, "help": help_text, "default": default,
              "choices": list(FAST_FORWARD_SPEEDS) if k == "fastForward" else None}

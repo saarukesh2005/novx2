@@ -3,6 +3,10 @@
 import { SAMPLE_GAMES } from "./games.js";
 
 const DEMO_OPTIONS = {
+  vibration: [
+    { key: "off", label: "Off" }, { key: "soft", label: "Soft" }, { key: "normal", label: "Normal" },
+    { key: "strong", label: "Strong" }, { key: "max", label: "Max" },
+  ],
   presets: [
     { key: "original", label: "Original" },
     { key: "sharp", label: "Sharp" },
@@ -15,6 +19,7 @@ const DEMO_OPTIONS = {
     { key: "smoothEdges", label: "Smooth edges", help: "Softens jaggy lines (FXAA).", default: false },
     { key: "crt", label: "Retro TV look", help: "Old CRT TV style picture.", default: false },
     { key: "colourBoost", label: "Colour boost", help: "Brighter, richer colours.", default: false },
+    { key: "hdrLook", label: "HDR-style colours", help: "Punchier highlights, deeper shadows, richer colour.", default: false },
     { key: "texturePacks", label: "HD texture packs", help: "Uses texture packs you add.", default: false },
     { key: "cheats", label: "Cheats", help: "Uses cheat files you add.", default: false },
     { key: "fastBoot", label: "Fast boot", help: "Skips the start-up screen.", default: true },
@@ -81,4 +86,6 @@ export const api = {
   status: () => request("/api/status"),
   scan: () => request("/api/scan", {}),
   pick: (kind) => request("/api/pick", { kind }),
+  installEmulator: () => request("/api/install-emulator", {}),
+  installStatus: () => request("/api/install-status"),
 };

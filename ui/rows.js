@@ -42,6 +42,12 @@ export function settingsRows(data) {
   const biosCount = data.bios?.length ?? 0;
   return [
     { type: "choice", key: "defaultPreset", label: "Default look", help: "Used for games you haven’t changed.", choices: presetChoices(data, false), value: s.defaultPreset },
+    {
+      type: "choice", key: "vibration", label: "Vibration",
+      help: "How hard the controller rumbles in games. Strong and Max boost the deep motor most, for a punchy feel.",
+      choices: (data.options.vibration ?? []).map((v) => ({ value: v.key, label: v.label })), value: s.vibration ?? "normal",
+    },
+    { type: "toggle", key: "menuVibration", label: "Menu vibration", help: "A light tick when you move in NOVX2 and a bump when you press Play.", value: s.menuVibration !== false },
     { type: "toggle", key: "achievements", label: "Achievements", help: "Earn trophies with RetroAchievements. Sign in once inside the emulator’s settings.", value: Boolean(s.achievements) },
     { type: "toggle", key: "cloudSaves", label: "Cloud saves", help: "Keep memory cards and save states in a cloud folder (iCloud Drive, Google Drive).", value: Boolean(s.cloudSaves) },
     { type: "action", key: "pickCloud", label: "Cloud folder", help: "Where cloud saves go.", detail: shortPath(s.cloudDir) },

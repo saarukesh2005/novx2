@@ -3,6 +3,7 @@ import { createHome, initials } from "./home.js";
 import { createInput } from "./input.js";
 import { createPanel } from "./panel.js";
 import { gameRows, settingsRows } from "./rows.js";
+import { feel } from "./haptics.js";
 import { sound } from "./sound.js";
 import { createWizard } from "./wizard.js";
 
@@ -59,7 +60,10 @@ function select(index, { silent = false } = {}) {
   if (next === ui.index && !silent) return;
   setUi({ index: next });
   home.select(games(), next);
-  if (!silent) sound.move();
+  if (!silent) {
+    sound.move();
+    feel("move", data?.settings);
+  }
 }
 
 // ---------- launching ----------
@@ -82,6 +86,7 @@ async function launch() {
   if (!game || ui.isLaunching || !ui.isBooted) return;
   setUi({ isLaunching: true });
   sound.select();
+  feel("launch", data?.settings);
   els.playBtn.classList.add("is-pressed");
   window.setTimeout(() => els.playBtn.classList.remove("is-pressed"), 150);
   showLaunch(game, `Starting ${game.title}…`);
@@ -126,6 +131,7 @@ function openGameOptions() {
   const game = currentGame();
   if (!game) return;
   sound.select();
+  feel("select", data?.settings);
   els.home.classList.add("is-dimmed");
   panel.open({
     title: game.title,
@@ -148,6 +154,7 @@ function openGameOptions() {
 
 function openSettings() {
   sound.select();
+  feel("select", data?.settings);
   els.home.classList.add("is-dimmed");
   els.tabSettings.classList.add("is-active");
   els.tabGames.classList.remove("is-active");
@@ -155,7 +162,11 @@ function openSettings() {
     title: "Settings",
     subtitle: data.demo ? "Demo mode: changes are not saved" : `NOVX2 ${data.version ?? ""}`,
     rows: settingsRows(data),
-    onChange: (key, value) => saveSetting({ [key]: value }),
+    onChange: (key, value) => {
+      // Let people feel the new strength straight away.
+      if (key === "vibration") feel("preview", data.settings, value);
+      return saveSetting({ [key]: value });
+    },
     onAction: settingsAction,
     onClose: () => {
       els.home.classList.remove("is-dimmed");
@@ -211,8 +222,14 @@ function handleAction(action) {
   if (!ui.isBooted) return;
   if (wizard.handle(action)) return;
   if (panel.isOpen) {
-    if (["up", "down", "left", "right"].includes(action)) sound.move();
-    if (action === "back" || action === "menu" || action === "settings") sound.back();
+    if (["up", "down", "left", "right"].includes(action)) {
+      sound.move();
+      feel("move", data?.settings);
+    }
+    if (action === "back" || action === "menu" || action === "settings") {
+      sound.back();
+      feel("back", data?.settings);
+    }
     panel.handle(action === "settings" ? "back" : action);
     return;
   }
@@ -222,7 +239,10 @@ function handleAction(action) {
   else if (action === "confirm") launch();
   else if (action === "menu" || action === "down") openGameOptions();
   else if (action === "settings" || action === "up") openSettings();
-  else if (action === "back") sound.back();
+  else if (action === "back") {
+    sound.back();
+    feel("back", data?.settings);
+  }
 }
 
 function handlePad(id, isConnected) {

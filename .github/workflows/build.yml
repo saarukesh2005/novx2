@@ -1,8 +1,8 @@
 name: Build NOVX2
 
-# Builds the Mac app and the Windows app.
+# Builds the Mac installer (.dmg) and the Windows installer (Setup.exe).
 # - Every push / pull request: run tests and build both (download from the run's "Artifacts").
-# - Pushing a tag like v0.1.0: also publishes both downloads on the Releases page.
+# - Pushing a tag like v0.2.0: also publishes both installers on the Releases page.
 on:
   push:
     branches: [main]
@@ -28,12 +28,12 @@ jobs:
         run: cd server && python -m pytest -q
       - name: Build NOVX2.app
         run: packaging/build_mac.sh python
-      - name: Zip the app
-        run: ditto -c -k --keepParent dist/NOVX2.app dist/NOVX2-mac.zip
+      - name: Make the .dmg installer
+        run: packaging/make_dmg.sh "$(python -c "import sys; sys.path.insert(0, 'server'); import novx2; print(novx2.__version__)")"
       - uses: actions/upload-artifact@v4
         with:
           name: NOVX2-mac
-          path: dist/NOVX2-mac.zip
+          path: dist/*.dmg
 
   windows:
     name: Windows
@@ -48,13 +48,26 @@ jobs:
       - name: Build NOVX2.exe
         shell: pwsh
         run: packaging\build_windows.ps1 -Python python
-      - name: Zip the app
+      - name: Make the Setup.exe installer
         shell: pwsh
-        run: Compress-Archive -Path dist\NOVX2 -DestinationPath dist\NOVX2-windows.zip
+        run: |
+          $version = python -c "import sys; sys.path.insert(0, 'server'); import novx2; print(novx2.__version__)"
+          python -c "from PIL import Image; Image.open('assets/icon-1024.png').save('build/NOVX2.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            $inno = "${env:ProgramFiles(x86)}\Inno Setup 6"
+            if (-not (Test-Path "$inno\ISCC.exe")) { choco install innosetup -y --no-progress }
+            $env:Path += ";$inno"
+          }
+          $env:NOVX2_VERSION = $version
+          iscc packaging\novx2.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          Compress-Archive -Path dist\NOVX2 -DestinationPath "dist\NOVX2-$version-windows-portable.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: NOVX2-windows
-          path: dist/NOVX2-windows.zip
+          path: |
+            dist/*-windows-setup.exe
+            dist/*-windows-portable.zip
 
   release:
     name: Publish release
@@ -70,10 +83,11 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: |
-            downloads/NOVX2-mac.zip
-            downloads/NOVX2-windows.zip
+          files: downloads/*
           body: |
-            **Mac:** unzip, move NOVX2.app to Applications. First time: right-click → Open (the app is not notarized).
-            **Windows:** unzip and run NOVX2\NOVX2.exe.
-            You also need ARMSX2 (Mac) or PCSX2 (Windows), plus a BIOS dumped from your own console.
+            ## Install in a few clicks
+            **Mac:** open the `.dmg` → drag **NOVX2** onto **Applications** → open NOVX2. First time only: right-click NOVX2 → **Open** (the app isn't notarized).
+            **Windows:** run `NOVX2-…-windows-setup.exe` → **Install** → **Finish**. If SmartScreen appears: **More info → Run anyway**.
+
+            Then in NOVX2 press **Install ARMSX2 for me** (Mac) / **Install PCSX2 for me** (Windows) and follow the 3 steps.
+            You need a BIOS dumped from your own console.

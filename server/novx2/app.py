@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 from . import __version__, paths, pickers, presets, scanner
 from .covers import Covers, is_valid_serial
+from .installer import InstallError, Installer
 from .launcher import LaunchError, Launcher, apply_global_settings
 from .store import Store
 
@@ -34,6 +35,7 @@ class NovApp:
         self.store = Store(data_dir)
         self.covers = Covers(data_dir / "covers")
         self.launcher = Launcher(data_dir, self.store.add_play_time)
+        self.installer = Installer(data_dir, self._emulator_installed)
         self._games: list[scanner.Game] = []
         self._games_lock = threading.Lock()
         self._cover_pool = ThreadPoolExecutor(max_workers=4)
@@ -106,8 +108,10 @@ class NovApp:
         after = self.store.update_settings(changes)
         if after.get("gamesDir") != before.get("gamesDir") or after.get("coversEnabled") != before.get("coversEnabled"):
             self.rescan()
+        # Only write the emulator settings that actually changed in NOVX2.
+        changed = {key for key in after if after.get(key) != before.get(key)}
         try:
-            emulator_status = apply_global_settings(after)
+            emulator_status = apply_global_settings(after, changed)
         except OSError as err:
             log.warning("Could not update emulator settings: %s", err)
             emulator_status = "write-failed"
@@ -119,15 +123,15 @@ class NovApp:
         saved = self.store.update_game(game_id, presets.clean_options(raw))
         return {k: saved[k] for k in presets.default_options()}
 
+    def _emulator_installed(self, app_path: Path) -> None:
+        self.save_settings({"emulatorPath": str(app_path)})
+
     def launch(self, game_id: str) -> dict[str, Any]:
         game = self.find_game(game_id)
         if not game:
             raise KeyError(game_id)
+        # Per-game settings go in via -gamecfg; the emulator's main settings are left alone.
         settings = self.store.settings
-        try:
-            apply_global_settings(settings)
-        except OSError as err:
-            log.warning("Could not update emulator settings before launch: %s", err)
         self.launcher.launch(game.to_dict(), self.store.game(game_id), settings)
         return self.launcher.status()
 
@@ -190,6 +194,8 @@ class Handler(SimpleHTTPRequestHandler):
         route = urlparse(self.path).path
         if route == "/api/state":
             return self._send_json({"ok": True, **self.app.state()})
+        if route == "/api/install-status":
+            return self._send_json({"ok": True, **self.app.installer.status()})
         if route == "/api/status":
             return self._send_json({"ok": True, **self.app.launcher.status()})
         if route.startswith("/covers/"):
@@ -225,6 +231,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._send_json({"ok": True, **self.app.save_settings(body)})
             if route == "/api/scan":
                 return self._send_json({"ok": True, "count": self.app.rescan()})
+            if route == "/api/install-emulator":
+                return self._send_json({"ok": True, **self.app.installer.start()})
             if route == "/api/pick":
                 picked = pickers.pick(str(body.get("kind", "")))
                 return self._send_json({"ok": True, "path": picked})
@@ -234,6 +242,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._send_json({"ok": True, "status": self.app.launch(parts[3])})
         except KeyError:
             return self._error("Game not found. Try scanning again.", HTTPStatus.NOT_FOUND)
+        except InstallError as err:
+            return self._error(str(err), HTTPStatus.CONFLICT)
         except LaunchError as err:
             return self._error(str(err), HTTPStatus.CONFLICT)
         except Exception:  # noqa: BLE001 - never leak details to the page
