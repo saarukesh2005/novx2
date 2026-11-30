@@ -25,6 +25,8 @@ NOVX2 is a free, open-source hobby project. It does not emulate anything by itse
 - ☁️ Cloud saves: memory cards and save states in your iCloud Drive / Google Drive folder
 - 🌐 Online play (beta) through fan-run servers
 - ⏱️ Play time and "last played" for every game
+- 🧩 **Mods & Cheats screen**: tick widescreen, 60 FPS, money, health and more, press OK, and they switch on when you play. NOVX2 works out each game's exact version, then fetches official PCSX2 patches and community cheats for it (or use your own `.pnach` files in the `my-mods` folder)
+- 🎮 Any controller works with the PlayStation layout (✕ OK, ○ back, △ options), with ✕ ○ △ □ button hints on screen
 
 ### How it works
 

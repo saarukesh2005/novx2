@@ -9,7 +9,13 @@ function presetChoices(data, withDefault) {
 
 /** Rows for one game's options panel. */
 export function gameRows(game, data) {
+  const picked = game.options.mods?.length ?? 0;
   const rows = [
+    {
+      type: "action", key: "modsCheats", label: "🧩 Mods & cheats",
+      help: "Pick widescreen, 60 FPS, money, health and more. Press OK and they switch on when you play.",
+      detail: picked ? `${picked} on ›` : "Choose ›",
+    },
     {
       type: "choice", key: "preset", label: "Look", help: "How sharp the game looks. Higher needs a faster computer.",
       choices: presetChoices(data, true), value: game.options.preset ?? null,
@@ -26,6 +32,28 @@ export function gameRows(game, data) {
       rows.push({ type: "toggle", key: mod.key, label: mod.label, help: mod.help, value: Boolean(game.options[mod.key] ?? mod.default) });
     }
   });
+  return rows;
+}
+
+const KIND_ICON = { mod: "✨", cheat: "🎯" };
+
+/** Rows for the Mods & Cheats panel. `selected` is a Set of group names. */
+export function modRows(result, selected) {
+  const rows = [{
+    type: "action", key: "apply", label: "✓ OK, use these",
+    help: selected.size ? `${selected.size} picked. They switch on next time you press Play.` : "Nothing picked: the game runs normally.",
+    detail: "",
+  }];
+  (result.groups ?? []).forEach((g) => {
+    const parts = [g.description, g.sourceLabel].filter(Boolean);
+    rows.push({
+      type: "toggle", key: `mod:${g.name}`, label: `${KIND_ICON[g.kind] ?? "🧩"} ${g.label}`,
+      help: parts.join(" · "), value: selected.has(g.name),
+    });
+  });
+  if (!result.groups?.length) {
+    rows.push({ type: "action", key: "none", label: "Nothing found", help: result.note || "No mods or cheats for this game yet.", detail: "" });
+  }
   return rows;
 }
 

@@ -224,3 +224,27 @@
   .w-card { padding: 28px 22px 24px; }
   .hints span:not(.demo-badge) { display: none; }
 }
+
+/* ---------- PlayStation-style button hints (shown when a controller is connected) ---------- */
+.pad-hint { display: none; }
+body.has-pad .pad-hint { display: inline-flex; align-items: center; gap: 6px; }
+body.has-pad .key-hint { display: none; }
+.psb {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.psb-cross { color: #8fb8ff; }
+.psb-circle { color: #ff8a8a; }
+.psb-triangle { color: #6fe3c1; }
+.psb-square { color: #f3a6ff; }
+.psb-dpad { color: var(--text); font-size: 12px; }
+.psb-wide { border-radius: 6px; font-size: 9px; letter-spacing: 0.06em; padding: 0 6px; }

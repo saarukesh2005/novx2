@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Optional
 
+from .mods import clean_selection
+
 PRESETS: dict[str, dict[str, Any]] = {
     "original": {"label": "Original", "upscale": 1},
     "sharp": {"label": "Sharp", "upscale": 2},
@@ -39,7 +41,8 @@ MODS: dict[str, tuple[str, str, Any]] = {
 
 
 def default_options() -> dict[str, Any]:
-    return {"preset": None, **{key: spec[2] for key, spec in MODS.items()}}
+    # "mods" = names of the mods & cheats picked on the Mods & Cheats screen.
+    return {"preset": None, **{key: spec[2] for key, spec in MODS.items()}, "mods": []}
 
 
 def clean_options(raw: Mapping[str, Any]) -> dict[str, Any]:
@@ -47,6 +50,8 @@ def clean_options(raw: Mapping[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if "preset" in raw and (raw["preset"] is None or raw["preset"] in PRESETS):
         out["preset"] = raw["preset"]
+    if "mods" in raw:
+        out["mods"] = clean_selection(raw["mods"])
     for key, (_, _, default) in MODS.items():
         if key not in raw:
             continue
@@ -60,8 +65,14 @@ def clean_options(raw: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def game_config(options: Mapping[str, Any], default_preset: str) -> dict[str, dict[str, Any]]:
-    """Per-game settings file contents, passed to the emulator with -gamecfg."""
+def game_config(
+    options: Mapping[str, Any], default_preset: str, enabled_mods: Iterable[str] = ()
+) -> dict[str, dict[str, Any]]:
+    """Per-game settings file contents, passed to the emulator with -gamecfg.
+
+    `enabled_mods` are .pnach group names NOVX2 wrote to the emulator's cheats folder;
+    they are switched on with [Cheats] Enable = <name> (one line each).
+    """
     merged = {**default_options(), **options}
     preset_key = merged.get("preset") or default_preset
     preset = PRESETS.get(preset_key, PRESETS[DEFAULT_PRESET])
@@ -81,16 +92,20 @@ def game_config(options: Mapping[str, Any], default_preset: str) -> dict[str, di
     elif colour:
         gs.update({"ShadeBoost_Brightness": 50, "ShadeBoost_Contrast": 55, "ShadeBoost_Saturation": 65})
 
-    return {
+    mods = list(enabled_mods)
+    config: dict[str, dict[str, Any]] = {
         "EmuCore": {
             "EnableWideScreenPatches": bool(merged["widescreen"]),
             "EnableNoInterlacingPatches": bool(merged["noInterlace"]),
-            "EnableCheats": bool(merged["cheats"]),
+            "EnableCheats": bool(merged["cheats"]) or bool(mods),
             "EnableFastBoot": bool(merged["fastBoot"]),
         },
         "EmuCore/GS": gs,
         "Framerate": {"TurboScalar": float(merged["fastForward"])},
     }
+    if mods:
+        config["Cheats"] = {"Enable": mods}
+    return config
 
 
 PS_REWIRED_DNS = "67.222.156.250"  # fan-run online servers (not affiliated with Sony)

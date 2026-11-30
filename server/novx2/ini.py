@@ -28,10 +28,18 @@ def _key_of(line: str) -> str | None:
     return stripped.split("=", 1)[0].strip()
 
 
+def _entry_lines(key: str, value: object) -> list[str]:
+    """A list value becomes one `key = item` line per item (PCSX2 reads these as a string list)."""
+    if isinstance(value, (list, tuple)):
+        return [f"{key} = {format_value(item)}" for item in value]
+    return [f"{key} = {format_value(value)}"]
+
+
 def apply_updates(text: str, updates: Updates) -> str:
     """Return new INI text with `updates` applied. Unknown sections/keys are appended."""
     lines = text.splitlines()
     pending = {section: dict(values) for section, values in updates.items()}
+    replaced: dict[str, set[str]] = {}  # keys already written (drop later duplicates of list keys)
     out: list[str] = []
     current: str | None = None
 
@@ -39,7 +47,7 @@ def apply_updates(text: str, updates: Updates) -> str:
         if section is None or section not in pending:
             return
         for key, value in pending.pop(section).items():
-            out.append(f"{key} = {format_value(value)}")
+            out.extend(_entry_lines(key, value))
 
     for line in lines:
         stripped = line.strip()
@@ -55,8 +63,11 @@ def apply_updates(text: str, updates: Updates) -> str:
             continue
         key = _key_of(line)
         if current in pending and key is not None and key in pending[current]:
-            out.append(f"{key} = {format_value(pending[current].pop(key))}")
+            out.extend(_entry_lines(key, pending[current].pop(key)))
+            replaced.setdefault(current, set()).add(key)
             continue
+        if current in replaced and key in replaced[current]:
+            continue  # extra old lines of a key we just rewrote
         out.append(line)
     flush_section(current)
 
@@ -64,7 +75,8 @@ def apply_updates(text: str, updates: Updates) -> str:
         if out and out[-1].strip():
             out.append("")
         out.append(f"[{section}]")
-        out.extend(f"{k} = {format_value(v)}" for k, v in values.items())
+        for k, v in values.items():
+            out.extend(_entry_lines(k, v))
 
     return "\n".join(out) + "\n"
 

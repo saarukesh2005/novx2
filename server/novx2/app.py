@@ -21,6 +21,7 @@ from . import __version__, paths, pickers, presets, scanner
 from .covers import Covers, is_valid_serial
 from .installer import InstallError, Installer
 from .launcher import LaunchError, Launcher, apply_global_settings
+from .mods import ModLibrary
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ class NovApp:
         self.covers = Covers(data_dir / "covers")
         self.launcher = Launcher(data_dir, self.store.add_play_time)
         self.installer = Installer(data_dir, self._emulator_installed)
+        self.mods = ModLibrary(data_dir)
         self._games: list[scanner.Game] = []
         self._games_lock = threading.Lock()
         self._cover_pool = ThreadPoolExecutor(max_workers=4)
@@ -126,13 +128,43 @@ class NovApp:
     def _emulator_installed(self, app_path: Path) -> None:
         self.save_settings({"emulatorPath": str(app_path)})
 
+    # ---------- mods & cheats ----------
+    def game_mods(self, game_id: str) -> dict[str, Any]:
+        game = self.find_game(game_id)
+        if not game:
+            raise KeyError(game_id)
+        if not game.serial or not game.crc:
+            return {"serial": game.serial, "crc": game.crc, "groups": [],
+                    "note": "NOVX2 can only read the exact version of .iso and .bin games."}
+        selected = set(self.store.game(game_id).get("mods") or [])
+        groups = self.mods.groups_for(game.serial, game.crc)
+        return {
+            "serial": game.serial,
+            "crc": game.crc,
+            "groups": [g.to_view(g.name in selected) for g in groups],
+            "note": "" if groups else "No mods or cheats found for this exact version yet.",
+        }
+
+    def _write_mods_for_emulator(self, game: scanner.Game, settings: dict[str, Any]) -> list[str]:
+        selected = self.store.game(game.id).get("mods") or []
+        app_path = settings.get("emulatorPath")
+        if not app_path or not game.serial or not game.crc:
+            return []
+        cheats_dir = paths.emulator_data_dir(Path(app_path)) / "cheats"
+        try:
+            return self.mods.write_for_emulator(cheats_dir, game.serial, game.crc, selected)
+        except OSError as err:
+            log.warning("Could not write mods & cheats for %s: %s", game.title, err)
+            return []
+
     def launch(self, game_id: str) -> dict[str, Any]:
         game = self.find_game(game_id)
         if not game:
             raise KeyError(game_id)
         # Per-game settings go in via -gamecfg; the emulator's main settings are left alone.
         settings = self.store.settings
-        self.launcher.launch(game.to_dict(), self.store.game(game_id), settings)
+        enabled = self._write_mods_for_emulator(game, settings)
+        self.launcher.launch(game.to_dict(), self.store.game(game_id), settings, enabled)
         return self.launcher.status()
 
 
@@ -185,6 +217,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
+        if getattr(self, "_is_static", False):
+            # Always re-check screen files so an updated NOVX2 never shows an old, cached screen.
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     # ---------- GET ----------
@@ -194,6 +229,12 @@ class Handler(SimpleHTTPRequestHandler):
         route = urlparse(self.path).path
         if route == "/api/state":
             return self._send_json({"ok": True, **self.app.state()})
+        parts = route.rstrip("/").split("/")
+        if len(parts) == 5 and parts[1:3] == ["api", "games"] and parts[4] == "mods":
+            try:
+                return self._send_json({"ok": True, **self.app.game_mods(parts[3])})
+            except KeyError:
+                return self._error("Game not found. Try scanning again.", HTTPStatus.NOT_FOUND)
         if route == "/api/install-status":
             return self._send_json({"ok": True, **self.app.installer.status()})
         if route == "/api/status":
@@ -202,6 +243,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._serve_cover(route[len("/covers/"):])
         if route in ("/", "/index.html"):
             log.info("Home screen loaded")
+        self._is_static = True
         return super().do_GET()
 
     def _serve_cover(self, name: str) -> None:

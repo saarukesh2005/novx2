@@ -7,6 +7,10 @@ Supports plain 2048-byte ISOs and raw 2352-byte BIN images.
 from __future__ import annotations
 
 import re
+import sys
+from array import array
+from functools import reduce
+from operator import xor
 from pathlib import Path
 from typing import BinaryIO, Optional
 
@@ -66,6 +70,45 @@ def _find_in_root(disc: _Disc, wanted: str) -> Optional[tuple[int, int]]:
             return lba, size
         pos += rec_len
     return None
+
+
+BOOT_FILE_RE = re.compile(r"BOOT2?\s*=\s*cdrom0?:\\?([^;\r\n]+)", re.IGNORECASE)
+MAX_ELF_BYTES = 48 * 1024 * 1024
+
+
+def elf_crc(data: bytes) -> int:
+    """PCSX2's game CRC: XOR of every 32-bit little-endian word of the boot program (ElfObject::GetCRC)."""
+    words = array("I")
+    if words.itemsize != 4:  # pragma: no cover - every supported platform has 4-byte unsigned int
+        raise RuntimeError("unexpected platform word size")
+    words.frombytes(data[: len(data) - len(data) % 4])
+    if sys.byteorder == "big":  # pragma: no cover
+        words.byteswap()
+    return reduce(xor, words, 0)
+
+
+def read_boot_info(path: Path) -> tuple[Optional[str], Optional[str]]:
+    """(serial, crc) of a PS2 disc image, e.g. ("SLUS-20946", "2C6BE434"). Either may be None."""
+    try:
+        with path.open("rb") as fh:
+            disc = _open_layout(fh)
+            if not disc:
+                return None, None
+            found = _find_in_root(disc, "SYSTEM.CNF")
+            if not found:
+                return None, None
+            cnf = disc.read(found[0], min(found[1], MAX_CNF_BYTES)).decode("ascii", "ignore")
+            serial = parse_serial(cnf)
+            boot = BOOT_FILE_RE.search(cnf)
+            if not boot:
+                return serial, None
+            elf_name = boot.group(1).strip().lstrip("\\").split("\\")[-1].upper()
+            elf = _find_in_root(disc, elf_name)
+            if not elf or elf[1] > MAX_ELF_BYTES:
+                return serial, None
+            return serial, f"{elf_crc(disc.read(elf[0], elf[1])):08X}"
+    except (OSError, IndexError, ValueError):
+        return None, None
 
 
 def parse_serial(cnf_text: str) -> Optional[str]:

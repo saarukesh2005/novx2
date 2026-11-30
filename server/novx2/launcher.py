@@ -77,7 +77,13 @@ class Launcher:
             return {"running": False, "lastError": self._last_error}
         return {"running": True, "gameId": s.game_id, "title": s.title, "seconds": int(time.time() - s.started)}
 
-    def launch(self, game: Mapping[str, Any], options: Mapping[str, Any], settings: Mapping[str, Any]) -> Session:
+    def launch(
+        self,
+        game: Mapping[str, Any],
+        options: Mapping[str, Any],
+        settings: Mapping[str, Any],
+        enabled_mods: Iterable[str] = (),
+    ) -> Session:
         with self._lock:
             if self._session:
                 raise LaunchError(f"{self._session.title} is already running.")
@@ -90,7 +96,7 @@ class Launcher:
             if not Path(game["path"]).exists():
                 raise LaunchError("Game file is missing. Try scanning your games again.")
 
-            cfg = presets.game_config(options, settings.get("defaultPreset", presets.DEFAULT_PRESET))
+            cfg = presets.game_config(options, settings.get("defaultPreset", presets.DEFAULT_PRESET), enabled_mods)
             cfg_path = self.cfg_dir / f"{game['id']}.ini"
             ini.write_atomic(cfg_path, ini.render(cfg))
             cmd = build_command(

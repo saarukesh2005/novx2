@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Optional
 
-from .iso9660 import read_serial
+from .iso9660 import read_boot_info
 
 GAME_EXTENSIONS = {".iso", ".bin", ".chd", ".cso", ".zso", ".gz"}
 SERIAL_IN_NAME = re.compile(r"\b([A-Z]{4})[_-]?(\d{3})\.?(\d{2})\b")
@@ -30,6 +30,7 @@ class Game:
     title: str
     path: str
     serial: Optional[str]
+    crc: Optional[str]
     format: str
     sizeMb: int
     colors: tuple[str, str]
@@ -72,8 +73,10 @@ def scan(folder: str) -> list[Game]:
     for path in _walk(root):
         if len(games) >= MAX_GAMES:
             break
+        if looks_like_bios(path):
+            continue  # BIOS dumps are .bin files too, but they aren't games
         suffix = path.suffix.lower()
-        serial = read_serial(path) if suffix in {".iso", ".bin"} else None
+        serial, crc = read_boot_info(path) if suffix in {".iso", ".bin"} else (None, None)
         serial = serial or serial_from_name(path.name)
         gid = game_id(path)
         try:
@@ -85,6 +88,7 @@ def scan(folder: str) -> list[Game]:
             title=clean_title(path.stem),
             path=str(path),
             serial=serial,
+            crc=crc,
             format=suffix.lstrip("."),
             sizeMb=size_mb,
             colors=PALETTE[int(gid, 16) % len(PALETTE)],
@@ -93,6 +97,19 @@ def scan(folder: str) -> list[Game]:
 
 
 BIOS_SIZES = {4 * 1024 * 1024, 8 * 1024 * 1024}
+BIOS_NAME_RE = re.compile(r"(^|[^a-z])(bios|rom[0-2]|scph[-_ ]?\d{4,5})", re.IGNORECASE)
+GAME_MIN_BYTES = 16 * 1024 * 1024  # real PS2 game images are far bigger than a BIOS
+
+
+def looks_like_bios(path: Path) -> bool:
+    """True for BIOS-style files (4/8 MB .bin, or small files named like a BIOS)."""
+    if path.suffix.lower() != ".bin":
+        return False
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return False
+    return size in BIOS_SIZES or (size < GAME_MIN_BYTES and bool(BIOS_NAME_RE.search(path.stem)))
 
 
 def find_bios(folder: str) -> list[str]:

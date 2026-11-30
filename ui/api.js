@@ -88,4 +88,5 @@ export const api = {
   pick: (kind) => request("/api/pick", { kind }),
   installEmulator: () => request("/api/install-emulator", {}),
   installStatus: () => request("/api/install-status"),
+  gameMods: (id) => request(`/api/games/${encodeURIComponent(id)}/mods`),
 };

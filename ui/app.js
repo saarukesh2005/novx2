@@ -2,7 +2,7 @@ import { api, loadState } from "./api.js";
 import { createHome, initials } from "./home.js";
 import { createInput } from "./input.js";
 import { createPanel } from "./panel.js";
-import { gameRows, settingsRows } from "./rows.js";
+import { gameRows, modRows, settingsRows } from "./rows.js";
 import { feel } from "./haptics.js";
 import { sound } from "./sound.js";
 import { createWizard } from "./wizard.js";
@@ -150,8 +150,64 @@ function openGameOptions() {
         toast(err.message);
       }
     },
+    onAction: async (key) => {
+      if (key === "modsCheats") await openModsPanel(game);
+    },
     onClose: () => els.home.classList.remove("is-dimmed"),
   });
+}
+
+// ---------- mods & cheats ----------
+async function openModsPanel(game) {
+  const latest = games().find((g) => g.id === game.id) ?? game;
+  let selected = new Set(latest.options.mods ?? []);
+  let result = { groups: [], note: "Looking for mods and cheats…" };
+  feel("select", data?.settings);
+  const subtitle = [latest.title, latest.serial, latest.crc && `version ${latest.crc}`].filter(Boolean).join(" · ");
+
+  const apply = async () => {
+    const mods = [...selected];
+    data = { ...data, games: games().map((g) => (g.id === game.id ? { ...g, options: { ...g.options, mods } } : g)) };
+    if (!data.demo) {
+      try {
+        await api.saveGameOptions(game.id, { mods });
+      } catch (err) {
+        toast(err.message);
+        return;
+      }
+    }
+    sound.select();
+    feel("launch", data?.settings);
+    toast(mods.length ? `✓ ${mods.length} mod${mods.length === 1 ? "" : "s"} & cheat${mods.length === 1 ? "" : "s"} will be on when you play ${latest.title}` : "✓ All mods & cheats are off");
+    panel.close();
+  };
+
+  panel.open({
+    title: "Mods & Cheats",
+    subtitle,
+    rows: modRows(result, selected),
+    onChange: (key, value) => {
+      if (!key.startsWith("mod:")) return;
+      const name = key.slice(4);
+      selected = new Set(value ? [...selected, name] : [...selected].filter((n) => n !== name));
+      panel.update(modRows(result, selected));
+    },
+    onAction: async (key) => {
+      if (key === "apply") await apply();
+    },
+    onClose: () => els.home.classList.remove("is-dimmed"),
+  });
+
+  if (data.demo) {
+    result = { groups: [], note: "Start NOVX2 normally to see mods & cheats for your games." };
+  } else {
+    try {
+      result = await api.gameMods(game.id);
+    } catch (err) {
+      result = { groups: [], note: err.message };
+    }
+  }
+  if (panel.isOpen) panel.update(modRows(result, selected));
 }
 
 function openSettings() {
@@ -248,13 +304,17 @@ function handleAction(action) {
   }
 }
 
+// Every controller is used with the PlayStation layout: bottom = ✕, right = ○, left = □, top = △.
 function handlePad(id, isConnected) {
   els.padStatus.classList.toggle("is-on", isConnected);
+  const anyPad = isConnected || (navigator.getGamepads && Array.from(navigator.getGamepads()).some(Boolean));
+  document.body.classList.toggle("has-pad", Boolean(anyPad));
   const lower = id.toLowerCase();
-  let name = "Controller connected";
+  let name = "Controller";
   if (/dualsense|dualshock|054c/.test(lower)) name = "PlayStation controller";
-  else if (/pro controller|057e/.test(lower)) name = "Switch Pro Controller";
-  else if (/xbox|045e/.test(lower)) name = "Xbox controller";
+  else if (/pro controller|057e/.test(lower)) name = "Switch Pro · PS layout";
+  else if (/xbox|045e/.test(lower)) name = "Xbox · PS layout";
+  else name = "Controller · PS layout";
   els.padLabel.textContent = isConnected ? name : "No controller";
 }
 

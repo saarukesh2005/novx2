@@ -134,6 +134,7 @@ def test_static_page_served(server):
     base, _ = server
     with urllib.request.urlopen(f"{base}/index.html", timeout=5) as resp:
         assert b"hi" in resp.read()
+        assert resp.headers["Cache-Control"] == "no-cache"  # updated screens are never served stale
 
 
 def test_save_options_and_settings(server):

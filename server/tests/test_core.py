@@ -72,6 +72,13 @@ def test_scan_finds_games_and_reads_serials(tmp_path, make_iso):
     assert scanner.scan(str(tmp_path / "missing")) == []
 
 
+def test_scan_skips_bios_files(tmp_path):
+    (tmp_path / "SCPH-70004 BIOS.bin").write_bytes(b"\0" * (4 * 1024 * 1024))
+    (tmp_path / "rom1.bin").write_bytes(b"\0" * 1024)
+    (tmp_path / "Half-Life.bin").write_bytes(b"\0" * 1024)  # small test file, not BIOS-named
+    assert [g.title for g in scanner.scan(str(tmp_path))] == ["Half-Life"]
+
+
 def test_find_bios_by_size(tmp_path):
     (tmp_path / "SCPH-77004.bin").write_bytes(b"\0" * (4 * 1024 * 1024))
     (tmp_path / "small.bin").write_bytes(b"\0" * 10)
