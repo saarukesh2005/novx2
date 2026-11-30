@@ -146,6 +146,8 @@ def test_vibration_levels_write_both_motors_within_pcsx2_limits():
         assert 0.0 <= level["small"] <= level["large"] <= 2.0  # PCSX2 range; big motor never weaker
     assert clean_settings({"vibration": "strong", "menuVibration": False}) == {"vibration": "strong", "menuVibration": False}
     assert clean_settings({"vibration": "ultra"}) == {}
+    assert clean_settings({"confirmButton": "right"}) == {"confirmButton": "right"}
+    assert clean_settings({"confirmButton": "left"}) == {}
 
 
 # ---------- store ----------

@@ -24,6 +24,7 @@ const els = {
 };
 
 let data = null; // state from the helper (or demo)
+let input = null; // keyboard + controller reader
 let ui = { index: 0, isBooted: false, isLaunching: false };
 let pollTimer = 0;
 let toastTimer = 0;
@@ -53,6 +54,7 @@ async function refresh() {
   home.render(games());
   home.select(games(), ui.index);
   els.demoBadge.hidden = !data.demo;
+  input?.setConfirmButton(data.settings?.confirmButton ?? "bottom");
 }
 
 function select(index, { silent = false } = {}) {
@@ -165,6 +167,7 @@ function openSettings() {
     onChange: (key, value) => {
       // Let people feel the new strength straight away.
       if (key === "vibration") feel("preview", data.settings, value);
+      if (key === "confirmButton") input?.setConfirmButton(value);
       return saveSetting({ [key]: value });
     },
     onAction: settingsAction,
@@ -250,6 +253,7 @@ function handlePad(id, isConnected) {
   const lower = id.toLowerCase();
   let name = "Controller connected";
   if (/dualsense|dualshock|054c/.test(lower)) name = "PlayStation controller";
+  else if (/pro controller|057e/.test(lower)) name = "Switch Pro Controller";
   else if (/xbox|045e/.test(lower)) name = "Xbox controller";
   els.padLabel.textContent = isConnected ? name : "No controller";
 }
@@ -269,7 +273,7 @@ async function init() {
     els.muteBtn.setAttribute("aria-label", sound.muted ? "Unmute sounds" : "Mute sounds");
   });
   window.addEventListener("resize", () => home.scrollTo(ui.index));
-  createInput(handleAction, handlePad);
+  input = createInput(handleAction, handlePad);
   tickClock();
   window.setInterval(tickClock, 10_000);
 

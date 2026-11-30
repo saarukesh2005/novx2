@@ -31,7 +31,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "fullscreen": True,
     "vibration": presets.DEFAULT_VIBRATION,
     "menuVibration": True,
+    "confirmButton": "bottom",
 }
+CONFIRM_BUTTONS = {"bottom", "right"}
 
 BOOL_KEYS = {"setupDone", "achievements", "cloudSaves", "onlinePlay", "coversEnabled", "fullscreen", "menuVibration"}
 PATH_KEYS = {"emulatorPath", "biosDir", "gamesDir", "cloudDir"}
@@ -48,6 +50,8 @@ def clean_settings(raw: Mapping[str, Any]) -> dict[str, Any]:
         elif key == "defaultPreset" and value in presets.PRESETS:
             out[key] = value
         elif key == "vibration" and value in presets.VIBRATION_LEVELS:
+            out[key] = value
+        elif key == "confirmButton" and value in CONFIRM_BUTTONS:
             out[key] = value
         elif key == "onlineDns" and isinstance(value, str) and _looks_like_ipv4(value):
             out[key] = value.strip()

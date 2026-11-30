@@ -31,8 +31,14 @@ const STICK_DEADZONE = 0.5;
 const REPEAT_DELAY_MS = 380;
 const REPEAT_RATE_MS = 110;
 
+/**
+ * @param {(action: string) => void} onAction
+ * @param {(id: string, isConnected: boolean) => void} onPadChange
+ * @returns {{ setConfirmButton: (where: "bottom" | "right") => void }}
+ */
 export function createInput(onAction, onPadChange) {
   const held = new Map(); // action -> { since, last }
+  let swapFaceButtons = false; // "right" = Nintendo style: right button confirms, bottom goes back
 
   function handleKey(event) {
     const action = KEY_MAP[event.key];
@@ -54,7 +60,9 @@ export function createInput(onAction, onPadChange) {
   function pressedActions(pad) {
     const out = new Set(stickActions(pad));
     pad.buttons.forEach((btn, i) => {
-      if (btn.pressed && PAD_BUTTONS[i]) out.add(PAD_BUTTONS[i]);
+      if (!btn.pressed) return;
+      const index = swapFaceButtons && (i === 0 || i === 1) ? 1 - i : i;
+      if (PAD_BUTTONS[index]) out.add(PAD_BUTTONS[index]);
     });
     return out;
   }
@@ -87,4 +95,10 @@ export function createInput(onAction, onPadChange) {
   window.addEventListener("gamepadconnected", (e) => onPadChange(e.gamepad.id, true));
   window.addEventListener("gamepaddisconnected", (e) => onPadChange(e.gamepad.id, false));
   requestAnimationFrame(poll);
+
+  return {
+    setConfirmButton(where) {
+      swapFaceButtons = where === "right";
+    },
+  };
 }

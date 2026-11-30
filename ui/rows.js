@@ -48,6 +48,11 @@ export function settingsRows(data) {
       choices: (data.options.vibration ?? []).map((v) => ({ value: v.key, label: v.label })), value: s.vibration ?? "normal",
     },
     { type: "toggle", key: "menuVibration", label: "Menu vibration", help: "A light tick when you move in NOVX2 and a bump when you press Play.", value: s.menuVibration !== false },
+    {
+      type: "choice", key: "confirmButton", label: "OK button in NOVX2",
+      help: "Bottom = PlayStation style (✕ is OK). Right = Nintendo style (A is OK). Games always use the PS2 layout.",
+      choices: [{ value: "bottom", label: "Bottom (✕)" }, { value: "right", label: "Right (A)" }], value: s.confirmButton ?? "bottom",
+    },
     { type: "toggle", key: "achievements", label: "Achievements", help: "Earn trophies with RetroAchievements. Sign in once inside the emulator’s settings.", value: Boolean(s.achievements) },
     { type: "toggle", key: "cloudSaves", label: "Cloud saves", help: "Keep memory cards and save states in a cloud folder (iCloud Drive, Google Drive).", value: Boolean(s.cloudSaves) },
     { type: "action", key: "pickCloud", label: "Cloud folder", help: "Where cloud saves go.", detail: shortPath(s.cloudDir) },
